@@ -442,6 +442,7 @@ onBeforeUnmount(() => {
             :selected-count="selectedSourceCount"
             :max-source-side="maxSourceSide"
             :converting="converting"
+            :compare-rows="compareRows"
             @convert="runConvert"
           />
         </div>

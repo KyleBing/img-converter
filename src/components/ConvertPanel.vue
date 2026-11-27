@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { watch } from 'vue'
-import type { ConvertOptions, OutputFormat, ResizeMode } from '../types/image'
+import { computed, watch } from 'vue'
+import type { CompareRow, ConvertOptions, OutputFormat, ResizeMode } from '../types/image'
 import { OUTPUT_FORMATS } from '../utils/convert'
+import { formatBytes, sizeDeltaText } from '../utils/format'
 
 const options = defineModel<ConvertOptions>({ required: true })
 
@@ -11,11 +12,29 @@ const props = defineProps<{
   converting: boolean
   /** 已选源图中的最长边，用于限制最大宽高输入 */
   maxSourceSide: number
+  /** 最近一次转换对比数据，用于按钮下方展示体积变化 */
+  compareRows: CompareRow[]
 }>()
 
 const emit = defineEmits<{
   convert: []
 }>()
+
+/** 汇总最近一次转换的前后体积 */
+const resultSummary = computed(() => {
+  let before = 0
+  let after = 0
+  for (const row of props.compareRows) {
+    before += row.beforeSize
+    after += row.afterSize
+  }
+  return {
+    count: props.compareRows.length,
+    before,
+    after,
+    saved: before - after,
+  }
+})
 
 const RESIZE_MODES: { value: ResizeMode; label: string }[] = [
   { value: 'none', label: '原尺寸' },
@@ -199,6 +218,30 @@ function onMaxHeightInput(e: Event) {
     >
       {{ converting ? '转换中…' : `开始转换（${selectedCount}）` }}
     </button>
+
+    <!-- 转换完成后展示体积变化 -->
+    <div
+      v-if="resultSummary.count && !converting"
+      class="result-stats"
+      :class="{ saved: resultSummary.saved > 0, larger: resultSummary.saved < 0 }"
+    >
+      <p class="result-stats__title">转换结果 · {{ resultSummary.count }} 张</p>
+      <div class="result-stats__row">
+        <span class="result-stats__label">转换前</span>
+        <strong>{{ formatBytes(resultSummary.before) }}</strong>
+      </div>
+      <div class="result-stats__row">
+        <span class="result-stats__label">转换后</span>
+        <strong>{{ formatBytes(resultSummary.after) }}</strong>
+      </div>
+      <div class="result-stats__row result-stats__row--main">
+        <span class="result-stats__label">{{ resultSummary.saved >= 0 ? '共节省' : '共增大' }}</span>
+        <strong>
+          {{ formatBytes(Math.abs(resultSummary.saved)) }}
+          <span class="result-stats__pct">（{{ sizeDeltaText(resultSummary.before, resultSummary.after) }}）</span>
+        </strong>
+      </div>
+    </div>
 
     <div class="note">
       <p>支持 PNG / JPEG / WebP / AVIF / GIF / BMP / ICO / TIFF 等互转；可导入 SVG、HEIC 等。</p>
@@ -399,6 +442,61 @@ function onMaxHeightInput(e: Event) {
   width: 100%;
   padding: 14px;
   font-size: 15px;
+}
+
+.result-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.result-stats__title {
+  margin: 0 0 2px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.result-stats__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.result-stats__row strong {
+  font-family: var(--font-mono);
+  font-weight: 650;
+  color: var(--text);
+}
+
+.result-stats__label {
+  color: var(--text-muted);
+}
+
+.result-stats__row--main strong {
+  font-size: 14px;
+}
+
+.result-stats.saved .result-stats__row--main strong {
+  color: #0f766e;
+}
+
+.result-stats.larger .result-stats__row--main strong {
+  color: #b45309;
+}
+
+.result-stats__pct {
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.85;
 }
 
 .note {
